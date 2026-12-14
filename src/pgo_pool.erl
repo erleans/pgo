@@ -125,8 +125,17 @@ handle_info(Checkout={db_connection, From, {checkout, _Now, _MaybeQueue}}, Ready
     {ready, Queue, _Codel} = Ready,
     case ets:first(Queue) of
         Key={_Time, Holder} ->
-            checkout_holder(Holder, From, Queue) andalso ets:delete(Queue, Key),
-            {noreply, Ready};
+            case owner_alive(Holder) of
+                true ->
+                    checkout_holder(Holder, From, Queue) andalso ets:delete(Queue, Key),
+                    {noreply, Ready};
+                false ->
+                    %% the connection process ended, so its socket is closed and the
+                    %% restarted connection has a holder of its own: drop this one
+                    ets:delete(Queue, Key),
+                    ets:delete(Holder),
+                    handle_info(Checkout, Ready)
+            end;
         '$end_of_table' ->
             handle_info(Checkout, erlang:setelement(1, Ready, busy))
     end;
@@ -182,6 +191,10 @@ handle_info({timeout, Idle, {Time, LastSent}}, {_, Queue, #{idle := Idle}} = Dat
         _ ->
             {noreply, {Status, Queue, start_idle(Time, Time, Codel)}}
     end.
+
+%% whether the connection process that made a holder is alive
+owner_alive(Holder) ->
+    erlang:is_process_alive(ets:lookup_element(Holder, ?HOLDER_KEY, 2)).
 
 timeout(Delay, Time, Queue, Codel) ->
     case Codel of
