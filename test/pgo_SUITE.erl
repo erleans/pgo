@@ -17,7 +17,7 @@
 all() -> [checkout_checkin, checkout_break, recheckout, kill_socket, kill_pid,
           checkout_kill, checkout_disconnect, checkout_query_crash,
           password_as_function, query_timeout, checkout_dead_holder,
-          server_closes_used_connections].
+          server_closes_idle_connections, server_closes_used_connections].
 
 init_per_suite(Config) ->
     Config.
@@ -295,8 +295,11 @@ checkout_dead_holder(Config) ->
     ok.
 
 %% regression test. Postgres closes connections that no client holds. the
-%% connection processes end, and the pool must only hand out holders of live
-%% connections.
+%% connection processes must hear it, also those that never ran a query, and end,
+%% so that the pool only hands out holders of live connections.
+server_closes_idle_connections(Config) ->
+    server_closes_connections(Config, false).
+
 server_closes_used_connections(Config) ->
     server_closes_connections(Config, true).
 
