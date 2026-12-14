@@ -16,7 +16,8 @@
 
 all() -> [checkout_checkin, checkout_break, recheckout, kill_socket, kill_pid,
           checkout_kill, checkout_disconnect, checkout_query_crash,
-          password_as_function, query_timeout].
+          password_as_function, query_timeout, checkout_dead_holder,
+          server_closes_used_connections].
 
 init_per_suite(Config) ->
     Config.
@@ -39,7 +40,8 @@ init_per_testcase(T, Config) when T =:= checkout_break ;
                                   T =:= recheckout ;
                                   T =:= kill_socket ;
                                   T =:= kill_pid ;
-                                  T =:= query_timeout ->
+                                  T =:= query_timeout ;
+                                  T =:= checkout_dead_holder ->
     Pool = list_to_atom("pool_" ++ atom_to_list(T)),
     application:ensure_all_started(pgo),
     pgo_sup:start_child(Pool, #{pool_size => 1,
@@ -268,3 +270,87 @@ query_timeout(Config) ->
                          pool_options => [{timeout, 500}]}),
     ?assertEqual({error, query_timeout}, Result),
     ok.
+
+%% regression test. a holder queued in the pool whose connection process has
+%% ended belongs to a closed socket. it must be dropped when it comes up for a
+%% checkout, not handed to the client, whose query would fail with `closed'.
+checkout_dead_holder(Config) ->
+    Name = ?config(pool_name, Config),
+    Tid = pgo_pool:tid(Name),
+
+    {ok, Ref, Conn=#conn{owner=Pid}} = pgo:checkout(Name),
+    pgo:checkin(Ref, Conn),
+    %% the checkin is handled before the pool answers a later call
+    _ = sys:get_state(Name),
+
+    %% the supervisor starts a new connection, whose holder queues behind the dead one
+    erlang:exit(Pid, kill),
+    ?UNTIL((catch ets:info(Tid, size)) =:= 2),
+
+    [?assertMatch(#{rows := [{1}]}, pgo:query("select 1", [], #{pool => Name}))
+     || _ <- lists:seq(1, 4)],
+    _ = sys:get_state(Name),
+    ?assertEqual(1, ets:info(Tid, size)),
+
+    ok.
+
+%% regression test. Postgres closes connections that no client holds. the
+%% connection processes end, and the pool must only hand out holders of live
+%% connections.
+server_closes_used_connections(Config) ->
+    server_closes_connections(Config, true).
+
+server_closes_connections(Config, Used) ->
+    Name = ?config(pool_name, Config),
+    Tid = pgo_pool:tid(Name),
+
+    Used andalso [?assertMatch(#{rows := [{1}]}, pgo:query("select 1", [], #{pool => Name}))
+                  || _ <- lists:seq(1, 20)],
+    %% the checkins are handled before the pool answers a later call
+    _ = sys:get_state(Name),
+    Old = pool_owners(Tid),
+    ?assertEqual(10, length(Old)),
+    MRefs = [erlang:monitor(process, Pid) || Pid <- Old],
+
+    terminate_other_backends(),
+    [receive {'DOWN', MRef, process, _, _} -> ok
+     after 3000 -> ct:fail(connection_did_not_end) end || MRef <- MRefs],
+
+    %% the supervisor starts a new connection for each one that ended
+    wait_until(fun() ->
+                       New = [Pid || Pid <- pool_owners(Tid), erlang:is_process_alive(Pid)],
+                       length(New) =:= 10 andalso New -- Old =:= New
+               end),
+
+    Results = [pgo:query("select 1", [], #{pool => Name}) || _ <- lists:seq(1, 20)],
+    ?assertEqual([], [Result || Result <- Results, not is_map(Result)]),
+
+    ok.
+
+%% the connection processes that own the queued holders of the pool
+pool_owners(Tid) ->
+    [ets:lookup_element(Holder, '__info__', 2) || {{_Time, Holder}} <- ets:tab2list(Tid)].
+
+%% ends every connection to the database but its own, as an operator or a restart does
+terminate_other_backends() ->
+    Admin = pool_admin,
+    {ok, _} = pgo_sup:start_child(Admin, #{pool_size => 1,
+                                           database => ?DATABASE,
+                                           user => ?USER,
+                                           password => ?PASSWORD}),
+    #{rows := Rows} = pgo:query("select pg_terminate_backend(pid) from pg_stat_activity "
+                                "where datname = current_database() and pid <> pg_backend_pid()",
+                                [], #{pool => Admin}),
+    ?assertMatch([_ | _], Rows),
+    ok.
+
+wait_until(Fun) ->
+    wait_until(Fun, 100).
+
+wait_until(_Fun, 0) ->
+    ct:fail(timeout);
+wait_until(Fun, N) ->
+    case Fun() of
+        true -> ok;
+        false -> timer:sleep(50), wait_until(Fun, N - 1)
+    end.
