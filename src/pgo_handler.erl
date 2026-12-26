@@ -73,7 +73,7 @@ extended_query(Socket, Query, Parameters) ->
 extended_query(Socket, Query, Parameters, Timings) when is_map(Timings) ->
     extended_query(Socket, Query, Parameters, [], Timings).
 
--spec extended_query(#conn{}, iodata(), list(), pgo:decode_opts(), map()) -> pgo:result().
+-spec extended_query(#conn{}, iodata(), list(), [pgo:decode_option()], map()) -> pgo:result().
 extended_query(Socket, Query, Parameters, DecodeOptions, _Timings) ->
     DecodeFun = proplists:get_value(decode_fun, DecodeOptions, undefined),
     extended_query(Socket, Query, Parameters, DecodeOptions, DecodeFun, []).
@@ -281,7 +281,7 @@ auth_scram(Conn, Options) ->
             Error
     end.
 
--spec scram_client_first(pgo_scram:nonce(), #conn{}, maps:map()) -> {ok, term()} | {error, #error_response{}} | {error, term()}.
+-spec scram_client_first(pgo_scram:nonce(), #conn{}, map()) -> {ok, term()} | {error, #error_response{}} | {error, term()}.
 scram_client_first(Nonce, #conn{socket_module=SocketModule,
                                 socket=Socket,
                                 pool=Pool}, Options) ->
@@ -296,7 +296,7 @@ scram_client_first(Nonce, #conn{socket_module=SocketModule,
             SendError
     end.
 
--spec scram_client_final(pgo_scram:nonce(), binary(), #conn{}, maps:map()) -> {{ok, term()}, binary()} | {{error, term()}, binary()} | {error, term()}.
+-spec scram_client_final(pgo_scram:nonce(), binary(), #conn{}, map()) -> {{ok, term()}, binary()} | {{error, term()}, binary()} | {error, term()}.
 scram_client_final(Nonce, ServerFirst, #conn{socket_module=SocketModule,
                                              socket=Socket,
                                              pool=Pool}, Options) ->
@@ -411,7 +411,7 @@ process_active_data(PartialHeader, Conn=#conn{socket=Socket,
     end.
 
 
--spec extended_query(#conn{}, iodata(), list(), pgo:decode_opts(), any(), list()) -> pgo:result().
+-spec extended_query(#conn{}, iodata(), list(), [pgo:decode_option()], any(), list()) -> pgo:result().
 extended_query(Conn=#conn{socket=Socket,
                           socket_module=SocketModule,
                           pool=Pool}, Query, Parameters, DecodeOptions, PerRowFun, Acc0) ->
@@ -481,7 +481,7 @@ encode_bind_describe_execute(Conn, Parameters, ParameterDataTypes) ->
             {Class, Exception}
     end.
 
--spec receive_loop(extended_query_loop_state(), pgo:decode_fun(), list(), list(), pgo:conn())
+-spec receive_loop(extended_query_loop_state(), pgo:decode_fun(), list(), list(), pgo_pool:conn())
                   -> pgo:result().
 receive_loop(LoopState, DecodeFun, Acc0, DecodeOptions, Conn=#conn{socket=Socket,
                                                                    socket_module=SocketModule}) ->
