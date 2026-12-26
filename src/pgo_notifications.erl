@@ -47,7 +47,7 @@ init([Config]) ->
     erlang:process_flag(trap_exit, true),
     B = backoff:init(1000, 10000),
     {ok, disconnected, #data{backoff=B,
-                             config=Config,
+                             config=pgo_url:expand(Config),
                              listeners=#{},
                              listener_channels=#{}},
      {next_event, internal, connect}

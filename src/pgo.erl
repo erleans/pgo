@@ -61,7 +61,8 @@
                      decode_opts => [decode_option()],
                      pool_options => [pool_option()]}.
 
--type pool_config() :: #{host => string(),
+-type pool_config() :: #{url => string(),
+                         host => string(),
                          port => integer(),
                          user => string(),
                          password => string() | fun(() -> iodata()),

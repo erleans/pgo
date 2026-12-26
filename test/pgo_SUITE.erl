@@ -16,7 +16,8 @@
 
 all() -> [checkout_checkin, checkout_break, recheckout, kill_socket, kill_pid,
           checkout_kill, checkout_disconnect, checkout_query_crash,
-          password_as_function, query_timeout, checkout_server_closes].
+          password_as_function, query_timeout, checkout_server_closes,
+          url, url_options, url_invalid].
 
 init_per_suite(Config) ->
     Config.
@@ -34,6 +35,17 @@ init_per_testcase(password_as_function, Config) ->
     Tid = pgo_pool:tid(Pool),
     ?UNTIL((catch ets:info(Tid, size)) =:= 1),
     [{pool_name, Pool} | Config];
+init_per_testcase(url, Config) ->
+    Pool = pool_url,
+    application:ensure_all_started(pgo),
+    pgo_sup:start_child(Pool, #{pool_size => 1,
+                                url => "postgres://" ?USER ":" ?PASSWORD "@127.0.0.1:5432/" ?DATABASE}),
+    Tid = pgo_pool:tid(Pool),
+    ?UNTIL((catch ets:info(Tid, size)) =:= 1),
+    [{pool_name, Pool} | Config];
+init_per_testcase(T, Config) when T =:= url_options ;
+                                  T =:= url_invalid ->
+    Config;
 init_per_testcase(T, Config) when T =:= checkout_break ;
                                   T =:= checkout_query_crash ;
                                   T =:= recheckout ;
@@ -241,6 +253,48 @@ checkout_disconnect(Config) ->
 password_as_function(Config) ->
     Name = ?config(pool_name, Config),
     ?assertMatch(#{rows := [{1}]}, pgo:query("select 1", [], #{pool => Name})),
+    ok.
+
+url(Config) ->
+    Name = ?config(pool_name, Config),
+    ?assertMatch(#{rows := [{<<?USER>>, <<?DATABASE>>}]},
+                 pgo:query("select current_user::text, current_database()::text", [], #{pool => Name})),
+
+    {ok, Pid} = pgo_notifications:start_link(#{url => <<"postgresql://" ?USER ":" ?PASSWORD "@127.0.0.1/" ?DATABASE>>}),
+    ?assertMatch({ok, _}, pgo_notifications:listen(Pid, <<"url_chan">>)),
+    gen_statem:stop(Pid),
+    ok.
+
+url_options(_Config) ->
+    ?assertEqual(#{host => "db.example.com", port => 5433, user => "me",
+                   password => "secret", database => "mydb"},
+                 pgo_url:expand(#{url => "postgres://me:secret@db.example.com:5433/mydb"})),
+
+    %% what isn't in the url is left to the defaults
+    ?assertEqual(#{host => "localhost"}, pgo_url:expand(#{url => "postgresql://localhost"})),
+    ?assertEqual(#{host => "localhost", user => "me", database => "mydb"},
+                 pgo_url:expand(#{url => <<"postgres://me@localhost/mydb">>})),
+
+    %% percent-encoded parts, including a unix socket directory as the host
+    ?assertEqual(#{host => "/tmp/postgresql", user => "m@e", password => "s:/?#t", database => "my db"},
+                 pgo_url:expand(#{url => "postgres://m%40e:s%3A%2F%3F%23t@%2Ftmp%2Fpostgresql/my%20db"})),
+
+    %% options set on their own take precedence and the rest are kept
+    ?assertEqual(#{host => "localhost", user => "me", password => "other", database => "mydb", pool_size => 5},
+                 pgo_url:expand(#{url => "postgres://me:secret@localhost/mydb", password => "other", pool_size => 5})),
+
+    [?assertEqual(#{host => "localhost", database => "mydb", ssl => SSL},
+                  pgo_url:expand(#{url => "postgres://localhost/mydb?application_name=a&sslmode=" ++ Mode}))
+     || {Mode, SSL} <- [{"disable", false}, {"require", true}, {"verify-ca", true}, {"verify-full", true}]],
+
+    ?assertEqual(#{host => "localhost"}, pgo_url:expand(#{host => "localhost"})),
+    ok.
+
+url_invalid(_Config) ->
+    ?assertError({invalid_url, unsupported_scheme}, pgo_url:expand(#{url => "mysql://localhost/mydb"})),
+    ?assertError({invalid_url, unsupported_scheme}, pgo_url:expand(#{url => "localhost"})),
+    ?assertError({invalid_url, unsupported_sslmode}, pgo_url:expand(#{url => "postgres://localhost/mydb?sslmode=prefer"})),
+    ?assertError({invalid_url, invalid_percent_encoding}, pgo_url:expand(#{url => "postgres://me:%zz@localhost/mydb"})),
     ok.
 
 %% regression test. this would fail with `unexpected message` response to the create query
