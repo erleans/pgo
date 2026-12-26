@@ -188,8 +188,13 @@ default_ssl_options(Options, UserSSLOptions) ->
     merge_ssl_options(Defaults, UserSSLOptions).
 
 merge_ssl_options(Defaults, UserOptions) ->
-    UserKeys = proplists:get_keys(UserOptions),
+    UserKeys = lists:flatmap(fun ssl_option_keys/1, proplists:get_keys(UserOptions)),
     [Opt || {Key, _} = Opt <- Defaults, not lists:member(Key, UserKeys)] ++ UserOptions.
+
+%% ssl ignores `cacertfile' when `cacerts' is also set, so a user's
+%% `cacertfile' has to replace the default `cacerts'
+ssl_option_keys(cacertfile) -> [cacertfile, cacerts];
+ssl_option_keys(Key) -> [Key].
 
 setup_startup(Conn=#conn{socket_module=SocketModule,
                          socket=Socket,
