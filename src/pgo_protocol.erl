@@ -452,9 +452,6 @@ decode_row_description_message0(Count, Binary, Conn=#conn{pool=Pool}, DecodeOpts
             case decode_format_code(FormatCode) of
                 {ok, Format} ->
                     TypeInfo = case pg_types:lookup_type_info(Pool, DataTypeOid) of
-                                   unknown_oid when DataTypeOid =:= ?VOIDOID ->
-                                       %% never known to pg_types, reloading can't find it
-                                       unknown_oid;
                                    unknown_oid ->
                                        pgo_connection:reload_types(Conn),
                                        pg_types:lookup_type_info(Pool, DataTypeOid);
@@ -598,8 +595,6 @@ decode_row0([], [], _OIDMap, _DecodeOptions, Acc) ->
     list_to_tuple(lists:reverse(Acc)).
 
 decode_value(_Desc, null, _OIDMap, _DecodeOptions) -> null;
-%% what a function returning void sends is an empty value, not a null
-decode_value(#row_description_field{data_type_oid=?VOIDOID}, _Value, _OIDMap, _DecodeOptions) -> null;
 decode_value(#row_description_field{type_info=TypeInfo,
                                     data_type_oid=_DataTypeOID,
                                     format=binary}, Value, _OIDMap, _DecodeOptions) ->
