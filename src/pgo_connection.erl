@@ -194,7 +194,10 @@ handle_event(info, {tcp_closed, Socket}, Data=#data{conn=#conn{socket=Socket}}) 
 %% ignore `tcp_closed' of a different socket -- means it is an old message
 handle_event(info, {tcp_closed, _}, _Data) ->
     keep_state_and_data;
-%% nothing to do for `ssl_closed' -- it should be handled by the `EXIT' handling
+%% over TLS the owner gets `ssl_closed', and no `EXIT' of the socket follows
+handle_event(info, {ssl_closed, Socket}, Data=#data{conn=#conn{socket=Socket}}) ->
+    {stop, {shutdown, ssl_closed}, Data};
+%% ignore `ssl_closed' of a different socket -- means it is an old message
 handle_event(info, {ssl_closed, _}, _Data) ->
     keep_state_and_data.
 

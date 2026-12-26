@@ -18,7 +18,8 @@ all() -> [checkout_checkin, checkout_break, recheckout, kill_socket, kill_pid,
           checkout_kill, checkout_disconnect, checkout_query_crash,
           password_as_function, query_timeout, checkout_server_closes,
           checkout_dead_holder, server_closes_idle_connections,
-          server_closes_used_connections].
+          server_closes_used_connections, ssl_server_closes_idle_connections,
+          ssl_server_closes_used_connections].
 
 init_per_suite(Config) ->
     Config.
@@ -55,6 +56,21 @@ init_per_testcase(T, Config) when T =:= checkout_break ;
     ?UNTIL((catch ets:info(Tid, size)) =:= 1),
 
     [{pool_name, Pool} | Config];
+init_per_testcase(T, Config) when T =:= ssl_server_closes_idle_connections ;
+                                  T =:= ssl_server_closes_used_connections ->
+    Pool = list_to_atom("pool_" ++ atom_to_list(T)),
+    Server = #{port => 5434,
+               ssl => true,
+               ssl_options => [{verify, verify_none}]},
+    application:ensure_all_started(pgo),
+    pgo_sup:start_child(Pool, Server#{pool_size => 10,
+                                      database => ?DATABASE,
+                                      user => ?USER,
+                                      password => ?PASSWORD}),
+    Tid = pgo_pool:tid(Pool),
+    wait_until(fun() -> (catch ets:info(Tid, size)) =:= 10 end),
+
+    [{pool_name, Pool}, {server, Server} | Config];
 init_per_testcase(T, Config) ->
     Pool = list_to_atom("pool_" ++ atom_to_list(T)),
     application:ensure_all_started(pgo),
@@ -336,6 +352,13 @@ server_closes_idle_connections(Config) ->
 server_closes_used_connections(Config) ->
     server_closes_connections(Config, true).
 
+%% the same over TLS, where the owner of the socket gets `ssl_closed'
+ssl_server_closes_idle_connections(Config) ->
+    server_closes_connections(Config, false).
+
+ssl_server_closes_used_connections(Config) ->
+    server_closes_connections(Config, true).
+
 server_closes_connections(Config, Used) ->
     Name = ?config(pool_name, Config),
     Tid = pgo_pool:tid(Name),
@@ -348,7 +371,7 @@ server_closes_connections(Config, Used) ->
     ?assertEqual(10, length(Old)),
     MRefs = [erlang:monitor(process, Pid) || Pid <- Old],
 
-    terminate_other_backends(),
+    terminate_other_backends(proplists:get_value(server, Config, #{})),
     [receive {'DOWN', MRef, process, _, _} -> ok
      after 3000 -> ct:fail(connection_did_not_end) end || MRef <- MRefs],
 
@@ -368,12 +391,12 @@ pool_owners(Tid) ->
     [ets:lookup_element(Holder, '__info__', 2) || {{_Time, Holder}} <- ets:tab2list(Tid)].
 
 %% ends every connection to the database but its own, as an operator or a restart does
-terminate_other_backends() ->
+terminate_other_backends(Server) ->
     Admin = pool_admin,
-    {ok, _} = pgo_sup:start_child(Admin, #{pool_size => 1,
-                                           database => ?DATABASE,
-                                           user => ?USER,
-                                           password => ?PASSWORD}),
+    {ok, _} = pgo_sup:start_child(Admin, Server#{pool_size => 1,
+                                                 database => ?DATABASE,
+                                                 user => ?USER,
+                                                 password => ?PASSWORD}),
     #{rows := Rows} = pgo:query("select pg_terminate_backend(pid) from pg_stat_activity "
                                 "where datname = current_database() and pid <> pg_backend_pid()",
                                 [], #{pool => Admin}),
