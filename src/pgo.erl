@@ -1,13 +1,11 @@
-%%% ---------------------------------------------------------------------------
-%%% @author Tristan Sloughter <t@crashfast.com>
-%%%
-%%% @doc Postgres driver and pool for Erlang.
-%%%
-%%% This module provides functions for interacting with a pool and
-%%  querying the database.
-%%% @end
-%%% ---------------------------------------------------------------------------
 -module(pgo).
+-author("Tristan Sloughter <tristan@sloughter.dev>").
+-moduledoc """
+Postgres driver and pool for Erlang.
+
+This module provides functions for interacting with a pool and
+querying the database.
+""".
 
 -export([start_pool/2,
          query/1,
@@ -82,22 +80,26 @@
                          decode_opts => [decode_option()]} |
                        list({atom(), string() | integer() | boolean()}).
 
-%% @doc Starts connection pool as a child of pgo_sup.
+-doc """
+Starts connection pool as a child of pgo_sup.
+""".
 -spec start_pool(pool(), pool_config()) -> {ok, pid()}.
 start_pool(Name, PoolConfig) ->
     pgo_sup:start_child(Name, PoolConfig).
 
-%% @equiv query(Query, [], #{})
+-doc #{equiv => query(Query, [], #{})}.
 -spec query(iodata()) -> result().
 query(Query) ->
     query(Query, [], #{}).
 
-%% @equiv query(Query, Params, #{})
+-doc #{equiv => query(Query, Params, #{})}.
 -spec query(iodata(), list()) -> result().
 query(Query, Params) ->
     query(Query, Params, #{}).
 
-%% @doc Executes an extended query either on a Pool or a provided connection.
+-doc """
+Executes an extended query either on a Pool or a provided connection.
+""".
 -spec query(iodata(), list(), options()) -> result().
 query(Query, Params, Options) ->
     case get(pgo_transaction_connection) of
@@ -152,18 +154,20 @@ query(Query, Params, Options, Conn=#conn{trace=TraceDefault,
                                                   #{queue_time => undefined})
                end).
 
-%% @equiv transaction(pgo_default, Fun, [])
+-doc #{equiv => transaction(pgo_default, Fun, #{})}.
 -spec transaction(fun(() -> any())) -> any() | {error, any()}.
 transaction(Fun) ->
     transaction(pgo_default, Fun, #{}).
 
-%% @equiv transaction(pgo_default, Fun, Options)
+-doc #{equiv => transaction(pgo_default, Fun, Options)}.
 -spec transaction(fun(() -> any()), options()) -> any() | {error, any()}.
 transaction(Fun, Options) when is_function(Fun) ->
     Pool = maps:get(pool, Options, pgo_default),
     transaction(Pool, Fun, Options).
 
-%% @doc Runs a function, passing it a connection, in a SQL transaction.
+-doc """
+Runs a function, passing it a connection, in a SQL transaction.
+""".
 -spec transaction(pool(), fun(() -> any()), options()) -> any() | {error, any()}.
 transaction(Pool, Fun, Options) ->
     case get(pgo_transaction_connection) of
@@ -227,7 +231,9 @@ with_conn(Conn, Fun) ->
             end
     end.
 
-%% @doc Returns a connection from the pool.
+-doc """
+Returns a connection from the pool.
+""".
 -spec checkout(atom()) -> {ok, pgo_pool:ref(), pgo_pool:conn()} | {error, any()}.
 checkout(Pool) ->
     pgo_pool:checkout(Pool, []).
@@ -236,12 +242,16 @@ checkout(Pool) ->
 checkout(Pool, Options) ->
     pgo_pool:checkout(Pool, Options).
 
-%% @doc Return a checked out connection to its pool
+-doc """
+Return a checked out connection to its pool
+""".
 -spec checkin(pgo_pool:ref(), pgo_pool:conn()) -> ok.
 checkin(Ref, Conn) ->
     pgo_pool:checkin(Ref, Conn, []).
 
-%% @doc Disconnects the socket held by this reference.
+-doc """
+Disconnects the socket held by this reference.
+""".
 -spec break(pgo_pool:conn()) -> ok.
 break(Conn) ->
     pgo_connection:break(Conn).

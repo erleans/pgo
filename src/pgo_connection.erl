@@ -196,7 +196,7 @@ format_status(Status) ->
                      Value
              end, Status).
 
-%% @private
+-doc hidden.
 terminate(_Reason, _, #data{conn=undefined}) ->
     ok;
 terminate(_Reason, _, #data{conn=Conn}) ->

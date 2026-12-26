@@ -38,63 +38,63 @@ encode_startup_message(Parameters) ->
     Size = iolist_size(Packet) + 4,
     [<<Size:32/integer>>, Packet].
 
-%%--------------------------------------------------------------------
-%% @doc Encode the ssl request message.
-%%
+-doc """
+Encode the ssl request message.
+""".
 -spec encode_ssl_request_message() -> binary().
 encode_ssl_request_message() ->
     <<8:32/integer, 1234:16/integer, 5679:16/integer>>.
 
 -define(SASL_ANY_RESPONSE, $p).
 
-%%--------------------------------------------------------------------
-%% @doc Encode the scram start auth.
-%%
+-doc """
+Encode the scram start auth.
+""".
 -spec encode_scram_response_message(iolist()) -> iolist().
 encode_scram_response_message(SaslInitialResponse) ->
     Size = iolist_size(SaslInitialResponse),
     [<<(?SASL_ANY_RESPONSE):8, (Size + 4):32/integer>> | SaslInitialResponse].
 
-%%--------------------------------------------------------------------
-%% @doc Encode a password.
-%%
+-doc """
+Encode a password.
+""".
 -spec encode_password_message(iodata()) -> iolist().
 encode_password_message(Password) ->
     encode_string_message($p, Password).
 
-%%--------------------------------------------------------------------
-%% @doc Encode a query.
-%%
+-doc """
+Encode a query.
+""".
 -spec encode_query_message(iodata()) -> iolist().
 encode_query_message(Query) ->
     encode_string_message($Q, Query).
 
-%%--------------------------------------------------------------------
-%% @doc Encode a data segment of a COPY operation
-%%
+-doc """
+Encode a data segment of a COPY operation
+""".
 -spec encode_copy_data_message(iodata()) -> iolist().
 encode_copy_data_message(Message) ->
     MessageLen = iolist_size(Message) + 4,
     [<<$d, MessageLen:32/integer>>, Message].
 
-%%--------------------------------------------------------------------
-%% @doc Encode the end of a COPY operation
-%%
+-doc """
+Encode the end of a COPY operation
+""".
 -spec encode_copy_done() -> binary().
 encode_copy_done() ->
     <<$c, 4:32/integer>>.
 
-%%--------------------------------------------------------------------
-%% @doc Encode the cancellation of a COPY operation with the given
-%%      failure message
-%%
+-doc """
+Encode the cancellation of a COPY operation with the given
+failure message
+""".
 -spec encode_copy_fail(iodata()) -> iolist().
 encode_copy_fail(ErrorMessage) ->
     encode_string_message($f, ErrorMessage).
 
-%%--------------------------------------------------------------------
-%% @doc Encode a parse message.
-%%
+-doc """
+Encode a parse message.
+""".
 -spec encode_parse_message(iodata(), iodata(), [pg_types:oid()]) -> iolist().
 encode_parse_message(PreparedStatementName, Query, DataTypes) ->
     DataTypesBin = [<<DataTypeOid:32/integer>> || DataTypeOid <- DataTypes],
@@ -104,9 +104,9 @@ encode_parse_message(PreparedStatementName, Query, DataTypes) ->
     PacketLen = iolist_size(Packet) + 4,
     [<<$P, PacketLen:32/integer>>, Packet].
 
-%%--------------------------------------------------------------------
-%% @doc Encode a bind message.
-%%
+-doc """
+Encode a bind message.
+""".
 -spec encode_bind_message(pg_pool:conn(), iodata(), iodata(), [any()], [pg_types:oid()]) -> iolist().
 encode_bind_message(Conn=#conn{pool=Pool}, PortalName, StatementName, Parameters, ParametersDataTypes) ->
     ParametersCount = length(Parameters),
@@ -142,21 +142,20 @@ encode_bind_message(Conn=#conn{pool=Pool}, PortalName, StatementName, Parameters
     PacketLen = iolist_size(Packet) + 4,
     [<<$B, PacketLen:32/integer>> | Packet].
 
-%%--------------------------------------------------------------------
-%% @doc Encode a parameter.
+%% Encode a parameter.
 %% All parameters are currently encoded in text format except binaries that are
 %% encoded as binaries.
-%%
 -spec encode_parameter(any(), pg_types:oid() | undefined) -> iodata().
 encode_parameter(null, _Type) ->
     <<-1:32/integer>>;
 encode_parameter(Parameter, TypeInfo) ->
     pg_types:encode(Parameter, TypeInfo).
 
-%%--------------------------------------------------------------------
-%% @doc Determine if we need the statement description with these parameters.
-%% We currently only require statement descriptions if we have arrays of
-%% binaries.
+-doc """
+Determine if we need the statement description with these parameters.
+We currently only require statement descriptions if we have arrays of
+binaries.
+""".
 -spec bind_requires_statement_description([any()]) -> boolean().
 bind_requires_statement_description([]) -> false;
 bind_requires_statement_description([{array, [{array, SubArrayElems} | SubArrayT]} | Tail]) ->
@@ -169,9 +168,9 @@ bind_requires_statement_description([{array, []} | Tail]) ->
 bind_requires_statement_description([_OtherParam | Tail]) ->
     bind_requires_statement_description(Tail).
 
-%%--------------------------------------------------------------------
-%% @doc Encode a describe message.
-%%
+-doc """
+Encode a describe message.
+""".
 -spec encode_describe_message(portal | statement, iodata()) -> iolist().
 encode_describe_message(PortalOrStatement, Name) ->
     MessageLen = iolist_size(Name) + 6,
@@ -181,46 +180,44 @@ encode_describe_message(PortalOrStatement, Name) ->
     end,
     [<<$D, MessageLen:32/integer, WhatByte>>, Name, <<0>>].
 
-%%--------------------------------------------------------------------
-%% @doc Encode an execute message.
-%%
+-doc """
+Encode an execute message.
+""".
 -spec encode_execute_message(iodata(), non_neg_integer()) -> iolist().
 encode_execute_message(PortalName, MaxRows) ->
     MessageLen = iolist_size(PortalName) + 9,
     [<<$E, MessageLen:32/integer>>, PortalName, <<0, MaxRows:32/integer>>].
 
-%%--------------------------------------------------------------------
-%% @doc Encode a sync message.
-%%
+-doc """
+Encode a sync message.
+""".
 -spec encode_sync_message() -> binary().
 encode_sync_message() ->
     <<$S, 4:32/integer>>.
 
-%%--------------------------------------------------------------------
-%% @doc Encode a flush message.
-%%
+-doc """
+Encode a flush message.
+""".
 -spec encode_flush_message() -> binary().
 encode_flush_message() ->
     <<$H, 4:32/integer>>.
 
-%%--------------------------------------------------------------------
-%% @doc Encode a flush message.
-%%
+-doc """
+Encode a flush message.
+""".
 -spec encode_cancel_message(integer(), integer()) -> binary().
 encode_cancel_message(ProcID, Secret) ->
     <<16:32/integer, 80877102:32/integer, ProcID:32/integer, Secret:32/integer>>.
 
-%%--------------------------------------------------------------------
-%% @doc Encode a string message.
-%%
+%% Encode a string message.
 -spec encode_string_message(byte(), iodata()) -> iolist().
 encode_string_message(Identifier, String) ->
     MessageLen = iolist_size(String) + 5,
     [<<Identifier, MessageLen:32/integer>>, String, <<0>>].
 
-%%--------------------------------------------------------------------
-%% @doc Decode a message.
-%%
+-doc """
+Decode a message.
+""".
 -spec decode_message(byte(), binary(), pgo_pool:conn(), [pgo:decode_option()])
                     -> {ok, pgsql_backend_message()} | {error, any()}.
 decode_message($R, Payload, _,  _DecodeOpts) -> decode_authentication_message(Payload);
@@ -570,9 +567,9 @@ decode_strings(Binary) ->
     <<Strings:Size/binary, 0>> = Binary,
     binary:split(Strings, <<0>>, [global]).
 
-%%--------------------------------------------------------------------
-%% @doc Decode a row format.
-%%
+-doc """
+Decode a row format.
+""".
 -spec decode_row([#row_description_field{}], [binary()], atom(), proplists:proplist()) -> pgo:row().
 decode_row(Descs, Values, OIDMap, DecodeOptions) ->
     case proplists:get_bool(return_rows_as_maps, DecodeOptions) of

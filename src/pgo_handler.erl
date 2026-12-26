@@ -94,9 +94,9 @@ close(#conn{socket=Socket}) ->
     unlink(Socket),
     exit(Socket, shutdown).
 
-%%--------------------------------------------------------------------
-%% @doc Actually open (or re-open) the connection.
-%%
+-doc """
+Actually open (or re-open) the connection.
+""".
 -spec open(atom(), pgo:pool_config()) -> {ok, pgo_pool:conn()} | {error, any()}.
 open(Pool, PoolConfig) ->
     Host = maps:get(host, PoolConfig, ?DEFAULT_HOST),
@@ -137,9 +137,7 @@ open(Pool, PoolConfig) ->
             ConnectError
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Setup the connection, handling the authentication handshake.
-%%
+%% Setup the connection, handling the authentication handshake.
 setup(Conn, Options) ->
     case maps:get(ssl, Options, undefined) of
         false ->
@@ -595,10 +593,8 @@ flush_until_ready_for_query(Result, Conn=#conn{owner=Pid,
             ReceiveError
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Receive a single packet (in passive mode). Notifications and
+%% Receive a single packet (in passive mode). Notifications and
 %% notices are broadcast to subscribers.
-%%
 receive_message(SocketModule, Socket, Pool, DecodeOpts) ->
     Result0 = case SocketModule:recv(Socket, ?MESSAGE_HEADER_SIZE) of
                   {ok, <<Code:8/integer, Size:32/integer>>} ->
@@ -626,10 +622,8 @@ receive_message(SocketModule, Socket, Pool, DecodeOpts) ->
             Result0
     end.
 
-%%--------------------------------------------------------------------
-%% @doc Decode a command complete tag and result rows and form a result
+%% Decode a command complete tag and result rows and form a result
 %% according to the current API.
-%%
 decode_tag(<<"SELECT ", Num/binary>>) ->
     {select, binary_to_integer(Num)};
 decode_tag(<<"INSERT ", Rest/binary>>) ->

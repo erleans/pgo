@@ -1,13 +1,13 @@
 %%% Module from epgsql https://github.com/epgsql/epgsql
 
 %%% coding: utf-8
-%%% @doc
-%%% This is a helper module that will validate a utf-8
-%%% string based on sasl_prep profile as defined in
-%%% https://tools.ietf.org/html/rfc4013
-%%% @end
 
 -module(pgo_sasl_prep_profile).
+-moduledoc """
+This is a helper module that will validate a utf-8
+string based on sasl_prep profile as defined in
+<https://tools.ietf.org/html/rfc4013>
+""".
 
 -export([ validate/1
         ]).
@@ -30,7 +30,7 @@ validate(Str) ->
                        , fun is_tagging_char/1 ]),
     Str.
 
-%% @doc Return true if the given character is a non-ASCII space character
+%% Return true if the given character is a non-ASCII space character
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.1.2
 -spec is_non_asci_space_character(char()) -> boolean().
 is_non_asci_space_character(C) ->
@@ -41,13 +41,13 @@ is_non_asci_space_character(C) ->
         orelse C == 16#205F
         orelse C == 16#3000.
 
-%% @doc Return true if the given character is an ASCII control character
+%% Return true if the given character is an ASCII control character
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.2.1
 -spec is_ascii_control_character(char()) -> boolean().
 is_ascii_control_character(C) ->
     C =< 16#001F orelse C == 16#007F.
 
-%% @doc Return true if the given character is a non-ASCII control character
+%% Return true if the given character is a non-ASCII control character
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.2.2
 -spec is_non_ascii_control_character(char()) -> boolean().
 is_non_ascii_control_character(C) ->
@@ -68,7 +68,7 @@ is_non_ascii_control_character(C) ->
         orelse (16#FFF9 =< C andalso C =< 16#FFFC)
         orelse (16#1D173 =< C andalso C =< 16#1D17A).
 
-%% @doc Return true if the given character is a private use character
+%% Return true if the given character is a private use character
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.3
 -spec is_private_use_characters(char()) -> boolean().
 is_private_use_characters(C) ->
@@ -76,7 +76,7 @@ is_private_use_characters(C) ->
          orelse (16#F000 =< C andalso C =< 16#FFFFD)
         orelse (16#100000 =< C andalso C =< 16#10FFFD).
 
-%% @doc Return true if the given character is a non-character code point
+%% Return true if the given character is a non-character code point
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.4
 -spec is_non_character_code_points(char()) -> boolean().
 is_non_character_code_points(C) ->
@@ -99,13 +99,13 @@ is_non_character_code_points(C) ->
         orelse (16#FFFFE =< C andalso C =< 16#FFFFF)
         orelse (16#10FFFE =< C andalso C =< 16#10FFFF).
 
-%% @doc Return true if the given character is a surrogate code point as defined by
+%% Return true if the given character is a surrogate code point as defined by
 %% https://tools.ietf.org/html/rfc3454#appendix-C.5
 -spec is_surrogate_code_points(char()) -> boolean().
 is_surrogate_code_points(C) ->
     16#D800 =< C andalso C =< 16#DFFF.
 
-%% @doc Return true if the given character is inappropriate for plain text characters
+%% Return true if the given character is inappropriate for plain text characters
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.6
 -spec is_inappropriate_for_plain_text_char(char()) -> boolean().
 is_inappropriate_for_plain_text_char(C) ->
@@ -115,13 +115,13 @@ is_inappropriate_for_plain_text_char(C) ->
         orelse C == 16#FFFC
         orelse C == 16#FFFD.
 
-%% @doc Return true if the given character is inappropriate for canonical representation
+%% Return true if the given character is inappropriate for canonical representation
 %% as defined by https://tools.ietf.org/html/rfc3454#appendix-C.7
 -spec is_inappropriate_for_canonical_representation_char(char()) -> boolean().
 is_inappropriate_for_canonical_representation_char(C) ->
     16#2FF0 =< C andalso C =< 16#2FFB.
 
-%% @doc Return true if the given character is change display properties or deprecated
+%% Return true if the given character is change display properties or deprecated
 %% characters as defined by https://tools.ietf.org/html/rfc3454#appendix-C.8
 -spec is_change_display_properties_or_deprecated_char(char()) -> boolean().
 is_change_display_properties_or_deprecated_char(C) ->
@@ -141,7 +141,7 @@ is_change_display_properties_or_deprecated_char(C) ->
         orelse C == 16#206E
         orelse C == 16#206F.
 
-%% @doc Return true if the given character is a tagging character as defined by
+%% Return true if the given character is a tagging character as defined by
 %% https://tools.ietf.org/html/rfc3454#appendix-C.9
 -spec is_tagging_char(char()) -> boolean().
 is_tagging_char(C) ->
