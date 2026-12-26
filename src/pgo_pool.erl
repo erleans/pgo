@@ -212,10 +212,22 @@ ping(Holder, Queue, Codel) ->
     ets:delete(Holder),
     {noreply, {ready, Queue, Codel}}.
 
-handle_checkin(Holder, Now, {ready, Queue, _} = Data) ->
+%% A holder whose connection process exited while a client held it is dead:
+%% its socket is closed, and the restarted connection has checked in a
+%% holder of its own. Queued, it would fail every query given it.
+handle_checkin(Holder, Now, Data) ->
+    case is_process_alive(ets:lookup_element(Holder, ?HOLDER_KEY, 2)) of
+        true ->
+            handle_live_checkin(Holder, Now, Data);
+        false ->
+            ets:delete(Holder),
+            {noreply, Data}
+    end.
+
+handle_live_checkin(Holder, Now, {ready, Queue, _} = Data) ->
     ets:insert(Queue, {{Now, Holder}}),
     {noreply, Data};
-handle_checkin(Holder, Now, {busy, Queue, Codel}) ->
+handle_live_checkin(Holder, Now, {busy, Queue, Codel}) ->
     dequeue(Now, Holder, Queue, Codel).
 
 dequeue(Time, Holder, Queue, Codel) ->

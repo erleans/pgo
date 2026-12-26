@@ -16,7 +16,7 @@
 
 all() -> [checkout_checkin, checkout_break, recheckout, kill_socket, kill_pid,
           checkout_kill, checkout_disconnect, checkout_query_crash,
-          password_as_function, query_timeout].
+          password_as_function, query_timeout, checkout_server_closes].
 
 init_per_suite(Config) ->
     Config.
@@ -39,7 +39,8 @@ init_per_testcase(T, Config) when T =:= checkout_break ;
                                   T =:= recheckout ;
                                   T =:= kill_socket ;
                                   T =:= kill_pid ;
-                                  T =:= query_timeout ->
+                                  T =:= query_timeout ;
+                                  T =:= checkout_server_closes ->
     Pool = list_to_atom("pool_" ++ atom_to_list(T)),
     application:ensure_all_started(pgo),
     pgo_sup:start_child(Pool, #{pool_size => 1,
@@ -164,6 +165,8 @@ kill_pid(Config) ->
 
     %% check the conn back in before killing to test what happens if not checked out
     pgo:checkin(Ref, Conn),
+    %% the checkin is handled before the pool answers a later call
+    _ = sys:get_state(Name),
 
     %% socket is killed, a new socket is created and checked in to the pool
     erlang:exit(Pid, kill),
@@ -268,3 +271,43 @@ query_timeout(Config) ->
                          pool_options => [{timeout, 500}]}),
     ?assertEqual({error, query_timeout}, Result),
     ok.
+
+%% regression test. the server closes a connection while a client holds it:
+%% the connection process exits and a new one registers a holder of its own.
+%% the client then checks in the old holder, whose socket is closed. queued
+%% again, it would fail every query given it with `closed', for ever.
+checkout_server_closes(Config) ->
+    Name = ?config(pool_name, Config),
+    Tid = pgo_pool:tid(Name),
+
+    {ok, Ref, Conn=#conn{owner=Pid}} = pgo:checkout(Name),
+    MRef = erlang:monitor(process, Pid),
+    pgo:with_conn(Conn, fun() ->
+                                ?assertMatch({error, _},
+                                             pgo:query("select pg_terminate_backend(pg_backend_pid())", []))
+                        end),
+    receive {'DOWN', MRef, process, Pid, _} -> ok after 5000 -> ct:fail(connection_alive) end,
+
+    %% the restarted connection checks its new holder in
+    wait_until(fun() -> ets:info(Tid, size) =:= 1 end),
+
+    pgo:checkin(Ref, Conn),
+    %% the checkin is handled before the pool answers a later call
+    _ = sys:get_state(Name),
+
+    ?assertEqual(1, ets:info(Tid, size)),
+    [?assertMatch(#{rows := [{1}]}, pgo:query("select 1", [], #{pool => Name}))
+     || _ <- lists:seq(1, 4)],
+
+    ok.
+
+wait_until(Fun) ->
+    wait_until(Fun, 100).
+
+wait_until(_Fun, 0) ->
+    ct:fail(timeout);
+wait_until(Fun, N) ->
+    case Fun() of
+        true -> ok;
+        false -> timer:sleep(50), wait_until(Fun, N - 1)
+    end.
