@@ -16,7 +16,7 @@ all() ->
 groups() ->
     [{clear, [], cases()},
      {ssl, [], [int4_range, exceptions, ssl_connect_failure_closes_socket,
-                 ssl_listen_notify]},
+                 ssl_listen_notify, ssl_user_cacertfile]},
      {domain_socket, [], [int4_range]}].
 
 cases() ->
@@ -232,6 +232,55 @@ ssl_connect_failure_closes_socket(_Config) ->
                           erlang:port_info(P, name) =:= {name, "tcp_inet"}],
     ?assertEqual(length(TcpPortsBefore), length(TcpPortsAfter)),
     ok.
+
+ssl_user_cacertfile(Config) ->
+    %% The server's certificate is signed by a private CA, so it only verifies
+    %% when the user's `cacertfile' is used and not the default `cacerts'.
+    CertOpts = [{digest, sha256}, {key, {namedCurve, secp256r1}}],
+    Chain = #{root => CertOpts, intermediates => [], peer => CertOpts},
+    #{server_config := ServerOpts, client_config := ClientOpts} =
+        public_key:pkix_test_data(#{server_chain => Chain, client_chain => Chain}),
+    CACertFile = filename:join(?config(priv_dir, Config), "private_ca.pem"),
+    ok = file:write_file(CACertFile,
+                         public_key:pem_encode([{'Certificate', Der, not_encrypted}
+                                                || Der <- proplists:get_value(cacerts, ClientOpts)])),
+
+    ?assertMatch({{error, {tls_alert, {unknown_ca, _}}}, {error, _}},
+                 open_ssl(ServerOpts, [])),
+    ?assertMatch({_, ok},
+                 open_ssl(ServerOpts, [{cacertfile, CACertFile}])),
+    ok.
+
+%% Open a connection to a server that goes no further than the TLS handshake.
+%% Returns the result of the open and of the server's side of the handshake.
+open_ssl(ServerOpts, SSLOptions) ->
+    {ok, Listen} = gen_tcp:listen(0, [binary, {packet, raw}, {active, false}]),
+    {ok, Port} = inet:port(Listen),
+    Self = self(),
+    Server = spawn_link(fun() ->
+                                {ok, Socket} = gen_tcp:accept(Listen),
+                                {ok, _SSLRequest} = gen_tcp:recv(Socket, 8),
+                                ok = gen_tcp:send(Socket, <<"S">>),
+                                case ssl:handshake(Socket, ServerOpts, 5000) of
+                                    {ok, SSLSocket} ->
+                                        ssl:close(SSLSocket),
+                                        Self ! {self(), ok};
+                                    {error, _}=Error ->
+                                        Self ! {self(), Error}
+                                end
+                        end),
+    OpenResult = pgo_handler:open(default,
+                                  #{host => "127.0.0.1",
+                                    port => Port,
+                                    user => "test",
+                                    password => "password",
+                                    database => "test",
+                                    ssl => true,
+                                    %% the certificate isn't for 127.0.0.1
+                                    ssl_options => [{server_name_indication, disable} | SSLOptions]}),
+    HandshakeResult = receive {Server, Result} -> Result after 5000 -> ct:fail(timeout) end,
+    gen_tcp:close(Listen),
+    {OpenResult, HandshakeResult}.
 
 ssl_listen_notify(_Config) ->
     %% A notifications connection over SSL must keep listening after a
