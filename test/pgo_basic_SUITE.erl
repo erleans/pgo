@@ -26,7 +26,7 @@ cases() ->
      int4_range, ts_range, tstz_range, numerics,
      hstore, records, circle, path, polygon, line,
      line_segment, tid, bit_string, arrays, tsvector,
-     query_arity_4, set_parameter, netmask].
+     query_arity_4, set_parameter, netmask, void].
 
 init_per_suite(Config) ->
     application:load(pg_types),
@@ -99,6 +99,19 @@ end_per_group(_, _Config) ->
 
     pgo_test_utils:clear_types(pgo_default),
 
+    ok.
+
+void(_Config) ->
+    %% pg_sleep returns void
+    ?assertMatch(#{command := select, num_rows := 1, rows := [{null}]},
+                 pgo:query("select pg_sleep(0)")),
+    ?assertMatch(#{rows := [{1, null, <<"a">>}]},
+                 pgo:query("select 1, pg_sleep($1), 'a'::text", [0.0])),
+    ?assertMatch(#{rows := [#{<<"pg_sleep">> := null}]},
+                 pgo:query("select pg_sleep(0)", [], #{decode_opts => [return_rows_as_maps]})),
+
+    %% the connection is still good after
+    ?assertMatch(#{rows := [{1}]}, pgo:query("select 1")),
     ok.
 
 set_parameter(_Config) ->
