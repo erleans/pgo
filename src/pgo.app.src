@@ -6,6 +6,9 @@
   {applications,
    [kernel,
     stdlib,
+    crypto,
+    public_key,
+    ssl,
     backoff,
     opentelemetry_api,
     pg_types
