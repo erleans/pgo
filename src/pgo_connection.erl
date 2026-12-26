@@ -90,6 +90,8 @@ disconnected(EventType, _, Data=#data{broker=Broker,
                                                                     ; EventType =:= state_timeout ->
     try pgo_handler:open(Broker, PoolConfig) of
         {ok, Conn} ->
+            %% hear the server close the socket while no query runs, as after a query
+            _ = pgo_handler:setopts(Conn#conn.socket_module, Conn#conn.socket, [{active, once}]),
             Holder = pgo_pool:update(Pool, QueueTid, ?MODULE, Conn),
             {_, B1} = backoff:succeed(B),
             {next_state, enqueued, Data#data{conn=Conn,
@@ -184,6 +186,13 @@ handle_event(info, {'EXIT', Socket, _Reason}, Data=#data{conn=#conn{socket=Socke
     close_and_reopen(Data);
 %% ignore `EXIT' for a different Socket -- means it is an old message
 handle_event(info, {'EXIT', _, _Reason}, _Data) ->
+    keep_state_and_data;
+handle_event(info, {tcp_closed, Socket}, Data=#data{conn=#conn{socket=Socket}}) ->
+    %% the server closed the socket. end the process, so that the pool sees the holders
+    %% made by it as dead, and the supervisor starts a new connection
+    {stop, {shutdown, tcp_closed}, Data};
+%% ignore `tcp_closed' of a different socket -- means it is an old message
+handle_event(info, {tcp_closed, _}, _Data) ->
     keep_state_and_data;
 %% nothing to do for `ssl_closed' -- it should be handled by the `EXIT' handling
 handle_event(info, {ssl_closed, _}, _Data) ->
