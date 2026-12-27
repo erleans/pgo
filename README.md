@@ -66,7 +66,8 @@ Then start a shell with `rebar3 shell`, it will boot the applications which will
 Pool configuration includes the Postgres connection information, pool configuration like size and defaults for options used at query time. 
 
 ``` erlang
-#{host => string(),
+#{url => string(),
+  host => string(),
   port => integer(),
   user => string(),
   password => string(),
@@ -113,6 +114,7 @@ decode_option() :: return_rows_as_maps | {return_rows_as_maps, boolean()} |
 
 ### Database Settings
 
+* `url`: Connection information as a URL, `postgres://user:password@host:port/database`, instead of the separate settings below. Any setting that is also given on its own takes precedence over the URL's. Reserved characters in the user, password or database must be percent-encoded. `?sslmode=disable` sets `ssl` to `false` and `require`, `verify-ca` or `verify-full` set it to `true`, all three verifying the server as described by `ssl_options`. No other query parameters are used.
 * `host` (default: `127.0.0.1`): Database server hostname.
 * `port` (default: 5432): Port the server is listening on.
 * `user`: Username to connect to database as.

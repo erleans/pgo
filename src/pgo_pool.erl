@@ -101,7 +101,7 @@ init({Pool, PoolConfig}) ->
 normalize_pool_config(PoolConfig) when is_list(PoolConfig) ->
     normalize_pool_config(maps:from_list(PoolConfig));
 normalize_pool_config(PoolConfig) ->
-    maps:map(fun normalize_pool_config_value/2, PoolConfig).
+    maps:map(fun normalize_pool_config_value/2, pgo_url:expand(PoolConfig)).
 
 normalize_pool_config_value(_, V) when is_binary(V) ->
     binary_to_list(V);
