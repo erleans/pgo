@@ -14,7 +14,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        otp_version: ['26', '27', '28']
+        otp_version: ['27', '28', '29']
         rebar3_version: ['3.25']
         os: [ubuntu-latest]
     env:
